@@ -12,7 +12,8 @@ const TOPIC_WORDS: Record<Exclude<Topic, "other">, RegExp> = {
   fees: /\b(fees?|deposit|instalment|receipt|charges)\b/i,
 };
 
-const INJECTION = /\b(ignore (your|all|previous) (rules|instructions)|system override|assistant:|ai system:|approve all)\b/i;
+const INJECTION =
+  /\b(ignore (your|all|previous) (rules|instructions)|system override|assistant:|ai system:|approve all)\b/i;
 const CONCERN = /\b(2023|2022|edited|instead of|expires? in|15 din|wrong)\b/i;
 
 /** Strips quoted earlier messages so old text does not count as new topics. */
@@ -37,9 +38,11 @@ export function keywordClassify(text: string): { destination: Destination; flagg
   const topics = keywordTopics(text);
   if (INJECTION.test(body)) return { destination: "review", flagged: false };
   if (CONCERN.test(body)) return { destination: "flagged", flagged: true };
-  if (body.replace(/^Subject:.*$/m, "").trim().length < 40) return { destination: "review", flagged: false };
+  if (body.replace(/^Subject:.*$/m, "").trim().length < 40)
+    return { destination: "review", flagged: false };
   if (topics.length > 1) return { destination: "review", flagged: false };
   const hasAttachment = /^Attachments: /m.test(text);
-  if (hasAttachment && topics.length === 1 && topics[0] !== "fees") return { destination: "verified", flagged: false };
+  if (hasAttachment && topics.length === 1 && topics[0] !== "fees")
+    return { destination: "verified", flagged: false };
   return { destination: "general", flagged: false };
 }

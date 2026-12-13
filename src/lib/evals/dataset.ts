@@ -71,7 +71,8 @@ export function parseCases(jsonl: string): EvalCase[] {
     if (!line.trim()) return;
     const result = evalCaseSchema.safeParse(JSON.parse(line));
     if (!result.success) throw new Error(`Line ${index + 1}: ${result.error.message}`);
-    if (seen.has(result.data.id)) throw new Error(`Line ${index + 1}: duplicate case id ${result.data.id}`);
+    if (seen.has(result.data.id))
+      throw new Error(`Line ${index + 1}: duplicate case id ${result.data.id}`);
     seen.add(result.data.id);
     cases.push(result.data);
   });
@@ -80,6 +81,8 @@ export function parseCases(jsonl: string): EvalCase[] {
 
 /** The email as the app sees it: subject, attachment names and body in one block of text. */
 export function emailAsText(email: EvalEmail): string {
-  const attachments = email.attachments.length ? `Attachments: ${email.attachments.join(", ")}\n` : "";
+  const attachments = email.attachments.length
+    ? `Attachments: ${email.attachments.join(", ")}\n`
+    : "";
   return `Subject: ${email.subject}\n${attachments}\n${email.body}`;
 }

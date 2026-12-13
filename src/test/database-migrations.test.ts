@@ -9,6 +9,8 @@ const files = readdirSync(dir)
   .filter((name) => name.endsWith(".sql"))
   .sort();
 const all = files.map((name) => readFileSync(join(dir, name), "utf8")).join("\n");
+const hardeningFile = files.find((name) => name.endsWith("_production_hardening.sql"))!;
+const hardening = readFileSync(join(dir, hardeningFile), "utf8");
 
 describe("database migrations", () => {
   it("never put demo or sample rows into the real database", () => {
@@ -31,16 +33,19 @@ describe("database migrations", () => {
   });
 
   it("remove the automatic staff role and the hard-coded founder email", () => {
-    const hardening = readFileSync(join(dir, files.at(-1)!), "utf8");
     expect(hardening).toMatch(/DROP TRIGGER IF EXISTS assign_initial_role_after_signup/);
     expect(hardening).toMatch(/DROP FUNCTION IF EXISTS public\.assign_initial_role/);
   });
 
-  it("leave signed-in users no way to delete mail items", () => {
-    const hardening = readFileSync(join(dir, files.at(-1)!), "utf8");
+  it("leave signed-in users no way to delete mail items, in any migration", () => {
     expect(hardening).toMatch(
       /REVOKE INSERT, UPDATE, DELETE ON TABLE public\.mailroom_items FROM authenticated/,
     );
-    expect(hardening).not.toMatch(/FOR DELETE TO authenticated[\s\S]{0,40}mailroom/i);
+    const later = files
+      .filter((name) => name > hardeningFile)
+      .map((name) => readFileSync(join(dir, name), "utf8"))
+      .join("\n");
+    expect(later).not.toMatch(/GRANT[^;]*DELETE[^;]*mailroom_items[^;]*authenticated/i);
+    expect(later).not.toMatch(/ON public\.mailroom_items FOR (DELETE|INSERT|UPDATE)/i);
   });
 });

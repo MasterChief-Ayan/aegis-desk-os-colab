@@ -36,6 +36,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { MeridianAuth } from "@/components/meridian-auth";
+import { UnmatchedBox } from "@/components/unmatched-box";
+import { StudentLabels, studentLabelMap, useStudentLabel, type StudentSummary } from "@/lib/student-labels";
 import { AEGIS_BRAND, APPROVAL_CONFIRMATION } from "@/lib/meridian-constants";
 import { mailDestinations, mailDestinationSubtitles } from "@/lib/mailroom-classification";
 import { rawInboxSamples } from "@/lib/meridian-raw-inbox";
@@ -43,7 +45,7 @@ import { approveMailroomItem, classifyIncomingMail, createCustomFolder, getWorks
 import type { Tables } from "@/integrations/supabase/types";
 import { supabase } from "@/integrations/supabase/client";
 
-type MailItem = Pick<Tables<"mailroom_items">, "id" | "counselor_email" | "subject" | "folder_key" | "fault_detail" | "status" | "created_at" | "approved_by" | "approved_at">;
+type MailItem = Pick<Tables<"mailroom_items">, "id" | "counselor_email" | "subject" | "folder_key" | "fault_detail" | "status" | "created_at" | "approved_by" | "approved_at" | "student_id" | "match_status" | "match_reason" | "match_suggestion_ids">;
 type Folder = Tables<"custom_folders">;
 type SupportMessage = Tables<"support_messages">;
 
@@ -92,6 +94,7 @@ export function MeridianWorkspace() {
   const [messageDraft, setMessageDraft] = useState("");
   const [confirmDecision, setConfirmDecision] = useState(false);
   const [linkedToAgency, setLinkedToAgency] = useState(true);
+  const [students, setStudents] = useState<StudentSummary[]>([]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -101,6 +104,7 @@ export function MeridianWorkspace() {
       setFolders(data.folders);
       setMessages(data.messages);
       setLinkedToAgency(data.linkedToAgency);
+      setStudents(data.students);
     } catch {
       toast.error("The workspace could not be refreshed.");
     } finally {
@@ -294,7 +298,7 @@ export function MeridianWorkspace() {
           <div className="flex min-h-0 min-w-0 flex-1 flex-col xl:flex-row">
             <div className="flex min-w-0 flex-1 flex-col">
               {!linkedToAgency && !loading && <div role="status" className="mb-4 border border-warning/40 bg-warning/5 p-4 text-sm"><p className="font-medium">Your account is not linked to an agency yet.</p><p className="mt-1 text-xs leading-5 text-muted-foreground">You will see your agency's mail once the founder adds you to it. Nothing from other agencies is ever shown here.</p></div>}
-              {view === "mailroom" && <MailroomView items={filteredItems} folders={folders} loading={loading} sortedView={sortedView} onSelect={setSelectedItem} />}
+              {view === "mailroom" && <StudentLabels.Provider value={studentLabelMap(students)}><MailroomView items={filteredItems} folders={folders} loading={loading} sortedView={sortedView} onSelect={setSelectedItem} students={students} onChanged={() => void refresh()} /></StudentLabels.Provider>}
               {view === "analytics" && <AnalyticsView items={items} folders={folders} />}
               <footer className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 text-[10px] text-muted-foreground sm:px-7">
                 <div className="flex items-center gap-2"><span className="size-1.5 rounded-full bg-primary" />{AEGIS_BRAND} is ready</div>
@@ -317,7 +321,7 @@ function WorkspaceLoading() {
   return <div className="min-h-screen bg-background p-6"><div className="mx-auto max-w-[1450px] animate-pulse space-y-5"><div className="h-14 rounded-md bg-card" /><div className="grid gap-4 md:grid-cols-4">{[0, 1, 2, 3].map((item) => <div key={item} className="h-[360px] rounded-md bg-card" />)}</div></div></div>;
 }
 
-function MailroomView({ items, folders, loading, sortedView, onSelect }: { items: MailItem[]; folders: Folder[]; loading: boolean; sortedView: boolean; onSelect: (item: MailItem) => void }) {
+function MailroomView({ items, folders, loading, sortedView, onSelect, students, onChanged }: { items: MailItem[]; folders: Folder[]; loading: boolean; sortedView: boolean; onSelect: (item: MailItem) => void; students: StudentSummary[]; onChanged: () => void }) {
   const classifyMail = useServerFn(classifyIncomingMail);
   const [pastedMail, setPastedMail] = useState("");
   const [classifying, setClassifying] = useState(false);
@@ -357,6 +361,7 @@ function MailroomView({ items, folders, loading, sortedView, onSelect }: { items
           {stats.map(({ label, value, icon: Icon }) => <div key={label} className="flex items-center gap-4 py-4 sm:px-5 sm:first:pl-0"><div className="grid size-9 place-items-center rounded-lg bg-secondary text-primary"><Icon className="size-4" /></div><div><div className="font-display text-xl font-semibold tabular-nums">{loading ? "…" : value}</div><div className="mt-0.5 text-xs text-muted-foreground">{label}</div></div></div>)}
         </div>
         <div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="font-display text-base font-semibold">{sortedView ? "Your inbox" : "Raw inbox"}</h3><p className="mt-1 text-xs text-muted-foreground">{sortedView ? `${items.length} anonymized records` : "18 unread messages · unprocessed"} · updated {new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date())}</p></div><div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex"><SlidersHorizontal className="size-3.5" />{sortedView ? "Sorted by arrival" : "Newest first · not sorted"}</div></div>
+        {sortedView && <UnmatchedBox items={items.filter((item) => item.match_status === "unsure")} students={students} onChanged={onChanged} />}
         <div key={sortedView ? "sorted" : "raw"} className="mailroom-view-enter">
           {sortedView ? <div className="grid grid-cols-4 gap-4 overflow-x-auto pb-3">
             {getFolderLabels().map((folder) => <MailLane key={folder.key} folder={folder} items={items.filter((item) => item.folder_key === folder.key)} loading={loading} onSelect={onSelect} />)}
@@ -398,8 +403,9 @@ function MailLane({ folder, items, loading, onSelect }: { folder: ReturnType<typ
 
 function MailCard({ item, onSelect }: { item: MailItem; onSelect: (item: MailItem) => void }) {
   const reviewable = item.folder_key === "flagged" || item.folder_key === "review";
+  const studentLabel = useStudentLabel(item.student_id);
   return <button type="button" onClick={() => reviewable && onSelect(item)} disabled={!reviewable} className={`group w-full border border-border bg-background p-3 text-left transition-colors ${reviewable ? "cursor-pointer hover:border-primary/50 hover:bg-secondary/50" : "cursor-default"}`}>
-    <div className="mb-2 flex items-center justify-between gap-2"><span className="truncate text-[10px] text-muted-foreground">{item.counselor_email}</span><span className="flex shrink-0 items-center gap-1 text-[9px] text-muted-foreground"><span className={`size-1.5 rounded-full ${item.folder_key === "flagged" ? "bg-destructive" : item.folder_key === "review" ? "bg-warning" : item.status === "approved" ? "bg-primary" : "bg-secondary-foreground"}`} />{item.status === "approved" ? "approved" : item.folder_key === "flagged" ? "attention" : item.folder_key === "review" ? "review" : "sorted"}</span></div>
+    <div className="mb-2 flex items-center justify-between gap-2"><span className="truncate text-[10px] text-muted-foreground">{studentLabel ?? item.counselor_email}</span><span className="flex shrink-0 items-center gap-1 text-[9px] text-muted-foreground"><span className={`size-1.5 rounded-full ${item.folder_key === "flagged" ? "bg-destructive" : item.folder_key === "review" ? "bg-warning" : item.status === "approved" ? "bg-primary" : "bg-secondary-foreground"}`} />{item.status === "approved" ? "approved" : item.folder_key === "flagged" ? "attention" : item.folder_key === "review" ? "review" : "sorted"}</span></div>
     <div className="mt-1 flex items-center gap-1.5 text-[10px] text-muted-foreground"><span className="truncate">{shortDate(item.created_at)}</span></div>
     <p className="mt-2 line-clamp-2 min-h-8 text-[11px] leading-4 text-muted-foreground">{item.subject}</p>
     {reviewable && <div className="mt-3 flex items-center justify-between border-t border-border pt-2 text-[10px] text-primary"><span>{item.status === "approved" ? "View audit detail" : "Review item"}</span><ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" /></div>}

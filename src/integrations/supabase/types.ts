@@ -14,6 +14,111 @@ export type Database = {
   }
   public: {
     Tables: {
+      activity_log: {
+        Row: {
+          action: string
+          agency_id: string
+          created_at: string
+          details: Json
+          id: string
+          subject_id: string
+          subject_type: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          agency_id: string
+          created_at?: string
+          details?: Json
+          id?: string
+          subject_id: string
+          subject_type: string
+          user_id?: string | null
+        }
+        Update: {
+          action?: string
+          agency_id?: string
+          created_at?: string
+          details?: Json
+          id?: string
+          subject_id?: string
+          subject_type?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      student_identifiers: {
+        Row: {
+          added_at: string
+          added_by: string | null
+          agency_id: string
+          display_hint: string | null
+          id: string
+          relationship: Database["public"]["Enums"]["identifier_relationship"]
+          student_id: string
+          type: Database["public"]["Enums"]["identifier_type"]
+          value: string
+        }
+        ComputedFields: never
+        Insert: {
+          added_at?: string
+          added_by?: string | null
+          agency_id: string
+          display_hint?: string | null
+          id?: string
+          relationship?: Database["public"]["Enums"]["identifier_relationship"]
+          student_id: string
+          type: Database["public"]["Enums"]["identifier_type"]
+          value: string
+        }
+        Update: {
+          added_at?: string
+          added_by?: string | null
+          agency_id?: string
+          display_hint?: string | null
+          id?: string
+          relationship?: Database["public"]["Enums"]["identifier_relationship"]
+          student_id?: string
+          type?: Database["public"]["Enums"]["identifier_type"]
+          value?: string
+        }
+        Relationships: []
+      }
+      students: {
+        Row: {
+          agency_id: string
+          created_at: string
+          created_by: string | null
+          display_name: string
+          id: string
+          merged_into: string | null
+          status: string
+          student_code: string
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          created_at?: string
+          created_by?: string | null
+          display_name: string
+          id?: string
+          merged_into?: string | null
+          status?: string
+          student_code: string
+        }
+        Update: {
+          agency_id?: string
+          created_at?: string
+          created_by?: string | null
+          display_name?: string
+          id?: string
+          merged_into?: string | null
+          status?: string
+          student_code?: string
+        }
+        Relationships: []
+      }
       agencies: {
         Row: {
           authorized_domain: string
@@ -162,6 +267,10 @@ export type Database = {
       }
       mailroom_items: {
         Row: {
+          match_suggestion_ids: string[]
+          match_reason: string | null
+          match_status: Database["public"]["Enums"]["mail_match_status"]
+          student_id: string | null
           agency_id: string
           archived_at: string | null
           archived_by: string | null
@@ -180,6 +289,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          match_suggestion_ids?: string[]
+          match_reason?: string | null
+          match_status?: Database["public"]["Enums"]["mail_match_status"]
+          student_id?: string | null
           agency_id: string
           archived_at?: string | null
           archived_by?: string | null
@@ -197,6 +310,10 @@ export type Database = {
           target_country?: string
         }
         Update: {
+          match_suggestion_ids?: string[]
+          match_reason?: string | null
+          match_status?: Database["public"]["Enums"]["mail_match_status"]
+          student_id?: string | null
           agency_id?: string
           archived_at?: string | null
           archived_by?: string | null
@@ -267,6 +384,26 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      merge_students: {
+        Args: { _keep_id: string; _remove_id: string; _confirmation: string }
+        Returns: undefined
+      }
+      mark_mail_not_student: {
+        Args: { _item_id: string }
+        Returns: undefined
+      }
+      assign_mail_to_student: {
+        Args: { _item_id: string; _student_id: string; _link_sender: boolean; _relationship: Database["public"]["Enums"]["identifier_relationship"] }
+        Returns: undefined
+      }
+      link_student_identifier: {
+        Args: { _student_id: string; _type: Database["public"]["Enums"]["identifier_type"]; _value: string; _relationship: Database["public"]["Enums"]["identifier_relationship"] }
+        Returns: undefined
+      }
+      create_student: {
+        Args: { _agency_id: string; _display_name: string }
+        Returns: Database["public"]["Tables"]["students"]["Row"][]
+      }
       add_agency_member: {
         Args: {
           _agency_id: string
@@ -311,6 +448,9 @@ export type Database = {
       }
     }
     Enums: {
+      mail_match_status: "matched" | "unsure" | "not_student"
+      identifier_relationship: "self" | "parent" | "guardian" | "sibling" | "other"
+      identifier_type: "email" | "passport" | "application_number"
       agency_member_role: "agency_admin" | "counselor"
       app_role: "admin" | "staff"
     }
@@ -440,6 +580,9 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      mail_match_status: ["matched", "unsure", "not_student"],
+      identifier_relationship: ["self", "parent", "guardian", "sibling", "other"],
+      identifier_type: ["email", "passport", "application_number"],
       agency_member_role: ["agency_admin", "counselor"],
       app_role: ["admin", "staff"],
     },

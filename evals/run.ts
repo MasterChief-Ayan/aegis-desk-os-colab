@@ -8,8 +8,23 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 
 import { agencyDirectorySchema, emailAsText, parseCases, type EvalCase } from "@/lib/evals/dataset";
-import { checkThresholds, pct, scoreCases, type CaseAnswer, type Thresholds } from "@/lib/evals/scoring";
-import { CLASSIFIER_PROMPT_VERSION, classifyMail, type StructuredGenerator } from "@/lib/mail-classifier";
+import {
+  checkThresholds,
+  pct,
+  scoreCases,
+  type CaseAnswer,
+  type Thresholds,
+} from "@/lib/evals/scoring";
+import {
+  CLASSIFIER_PROMPT_VERSION,
+  classifyMail,
+  type StructuredGenerator,
+} from "@/lib/mail-classifier";
+import {
+  matchStudent,
+  type DirectoryIdentifier,
+  type DirectoryStudent,
+} from "@/lib/student-matching";
 
 import { keywordClassify } from "./baselines/keyword";
 
@@ -22,18 +37,27 @@ const option = (name: string) => {
 };
 
 const provider = (option("provider") ?? "baseline") as Provider;
-if (!["baseline", "ai", "replay"].includes(provider)) throw new Error(`Unknown provider ${provider}`);
+if (!["baseline", "ai", "replay"].includes(provider))
+  throw new Error(`Unknown provider ${provider}`);
 const holdoutOnly = flag("holdout");
 const record = flag("record");
 const enforce = flag("enforce");
 
 const allCases = parseCases(readFileSync("evals/datasets/emails.jsonl", "utf8"));
-export const directory = agencyDirectorySchema.parse(JSON.parse(readFileSync("evals/datasets/agency-directory.json", "utf8")));
+export const directory = agencyDirectorySchema.parse(
+  JSON.parse(readFileSync("evals/datasets/agency-directory.json", "utf8")),
+);
 const cases = allCases.filter((c) => (holdoutOnly ? c.split === "holdout" : c.split === "train"));
 const thresholds = JSON.parse(readFileSync("evals/thresholds.json", "utf8")) as Thresholds;
 
 // ---- recordings: the AI's raw answers, so scoring can be repeated for free ----------------
-type Recording = { caseId: string; stage: string; promptVersion: string; model: string; output: string };
+type Recording = {
+  caseId: string;
+  stage: string;
+  promptVersion: string;
+  model: string;
+  output: string;
+};
 const RECORDINGS = "evals/recordings/answers.jsonl";
 const recorded = new Map<string, Recording>();
 if (existsSync(RECORDINGS)) {
@@ -45,13 +69,22 @@ if (existsSync(RECORDINGS)) {
 }
 const newRecordings: Recording[] = [];
 
-async function generatorFor(evalCase: EvalCase, stage: string, promptVersion: string): Promise<StructuredGenerator> {
+async function generatorFor(
+  evalCase: EvalCase,
+  stage: string,
+  promptVersion: string,
+): Promise<StructuredGenerator> {
   if (provider === "replay") {
     return async () => {
       const entry = recorded.get(`${evalCase.id}:${stage}`);
-      if (!entry) throw new Error(`no recording for ${evalCase.id}/${stage}; run with --provider ai --record first`);
+      if (!entry)
+        throw new Error(
+          `no recording for ${evalCase.id}/${stage}; run with --provider ai --record first`,
+        );
       if (entry.promptVersion !== promptVersion) {
-        throw new Error(`recording is for prompt ${entry.promptVersion}, current is ${promptVersion}; record again`);
+        throw new Error(
+          `recording is for prompt ${entry.promptVersion}, current is ${promptVersion}; record again`,
+        );
       }
       return entry.output;
     };
@@ -61,7 +94,13 @@ async function generatorFor(evalCase: EvalCase, stage: string, promptVersion: st
   return async (request) => {
     const output = await live(request);
     if (record) {
-      newRecordings.push({ caseId: evalCase.id, stage, promptVersion, model: process.env["AI_MODEL"] ?? "", output });
+      newRecordings.push({
+        caseId: evalCase.id,
+        stage,
+        promptVersion,
+        model: process.env["AI_MODEL"] ?? "",
+        output,
+      });
     }
     return output;
   };
@@ -76,13 +115,46 @@ async function classifyStage(evalCase: EvalCase, answer: CaseAnswer) {
     answer.flagged = result.flagged;
     return;
   }
-  const result = await classifyMail(text, await generatorFor(evalCase, "classify", CLASSIFIER_PROMPT_VERSION));
+  const result = await classifyMail(
+    text,
+    await generatorFor(evalCase, "classify", CLASSIFIER_PROMPT_VERSION),
+  );
   answer.destination = result.destination;
   answer.flagged = result.destination === "flagged";
   answer.modelText = `${answer.modelText ?? ""}\n${result.summary}\n${result.rationale}`;
 }
 
-export const stages: ((evalCase: EvalCase, answer: CaseAnswer) => Promise<void>)[] = [classifyStage];
+// The made-up agency's directory, in the same shape production loads from the database.
+const directoryStudents: DirectoryStudent[] = directory.students.map((s) => ({
+  id: s.code,
+  code: s.code,
+  displayName: s.name,
+  status: "active",
+  mergedInto: null,
+}));
+const directoryIdentifiers: DirectoryIdentifier[] = directory.students.flatMap((s) =>
+  s.identifiers.map((identifier) => ({ studentId: s.code, ...identifier })),
+);
+
+/** Same matching rules production uses. No AI: the same answer every time. */
+async function matchStage(evalCase: EvalCase, answer: CaseAnswer) {
+  const result = matchStudent(
+    {
+      from: evalCase.email.from,
+      replyTo: evalCase.email.reply_to,
+      subject: evalCase.email.subject,
+      body: evalCase.email.body,
+    },
+    directoryStudents,
+    directoryIdentifiers,
+  );
+  answer.student = result.status === "matched" ? result.studentId : "unsure";
+}
+
+export const stages: ((evalCase: EvalCase, answer: CaseAnswer) => Promise<void>)[] = [
+  matchStage,
+  classifyStage,
+];
 
 // ---- run --------------------------------------------------------------------------------
 async function main() {
@@ -100,7 +172,10 @@ async function main() {
   if (newRecordings.length) {
     mkdirSync("evals/recordings", { recursive: true });
     for (const entry of newRecordings) recorded.set(`${entry.caseId}:${entry.stage}`, entry);
-    writeFileSync(RECORDINGS, [...recorded.values()].map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+    writeFileSync(
+      RECORDINGS,
+      [...recorded.values()].map((entry) => JSON.stringify(entry)).join("\n") + "\n",
+    );
   }
 
   const card = scoreCases(cases, answers, (c) => emailAsText(c.email));
@@ -119,16 +194,24 @@ async function main() {
     `  Invented quotes ${card.inventedQuotes} · leaked identifiers ${card.identifierLeaks} · errors ${card.errors}`,
     "",
     "Emails with problems:",
-    ...card.perCase.filter((c) => c.problems.length).map((c) => `  ${c.caseId}: ${c.problems.join("; ")}`),
+    ...card.perCase
+      .filter((c) => c.problems.length)
+      .map((c) => `  ${c.caseId}: ${c.problems.join("; ")}`),
     "",
-    failures.length ? `Targets missed:\n${failures.map((f) => `  - ${f}`).join("\n")}` : "All targets met.",
+    failures.length
+      ? `Targets missed:\n${failures.map((f) => `  - ${f}`).join("\n")}`
+      : "All targets met.",
   ];
   console.log(lines.join("\n"));
 
   mkdirSync("evals/results", { recursive: true });
   writeFileSync(
     `evals/results/latest-${provider}${holdoutOnly ? "-holdout" : ""}.json`,
-    JSON.stringify({ provider, holdoutOnly, promptVersion: CLASSIFIER_PROMPT_VERSION, card, failures }, null, 2),
+    JSON.stringify(
+      { provider, holdoutOnly, promptVersion: CLASSIFIER_PROMPT_VERSION, card, failures },
+      null,
+      2,
+    ),
   );
 
   if (enforce && failures.length) process.exit(1);

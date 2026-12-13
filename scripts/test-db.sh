@@ -25,12 +25,13 @@ done
 echo "→ demo seed (checks it still loads)"
 run supabase/seed.sql
 
-# The security tests set up their own data, so start again from the migrations only.
-psql -v ON_ERROR_STOP=1 -q -d postgres -c "DROP DATABASE ${DB};" -c "CREATE DATABASE ${DB};"
-run supabase/tests/local-postgres-stub.sql
-for migration in supabase/migrations/*.sql; do run "$migration"; done
-
-echo "→ security tests"
-psql -v ON_ERROR_STOP=1 -q -o /dev/null -d "${DB}" -f supabase/tests/security.test.sql 2>&1 | sed 's/^psql:[^ ]* NOTICE:  /  /'
+# Each test file sets up its own data, so every file starts from a fresh database.
+for test in supabase/tests/*.test.sql; do
+  psql -v ON_ERROR_STOP=1 -q -d postgres -c "DROP DATABASE ${DB};" -c "CREATE DATABASE ${DB};"
+  run supabase/tests/local-postgres-stub.sql
+  for migration in supabase/migrations/*.sql; do run "$migration"; done
+  echo "→ $(basename "$test")"
+  psql -v ON_ERROR_STOP=1 -q -o /dev/null -d "${DB}" -f "$test" 2>&1 | sed 's/^psql:[^ ]* NOTICE:  /  /'
+done
 
 psql -q -d postgres -c "DROP DATABASE ${DB};"

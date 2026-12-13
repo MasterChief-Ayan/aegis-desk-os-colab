@@ -14,6 +14,10 @@ describe("mailroom data returned to staff", () => {
       "created_at",
       "approved_by",
       "approved_at",
+      "student_id",
+      "match_status",
+      "match_reason",
+      "match_suggestion_ids",
     ]);
   });
 });

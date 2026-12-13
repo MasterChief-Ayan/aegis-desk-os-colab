@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { agencyDirectorySchema, emailAsText, parseCases, type EvalCase } from "@/lib/evals/dataset";
-import { checkThresholds, leakedIdentifiers, scoreCases, type CaseAnswer } from "@/lib/evals/scoring";
+import {
+  checkThresholds,
+  leakedIdentifiers,
+  scoreCases,
+  type CaseAnswer,
+} from "@/lib/evals/scoring";
 
 const cases = parseCases(readFileSync("evals/datasets/emails.jsonl", "utf8"));
 const text = (c: EvalCase) => emailAsText(c.email);
@@ -23,15 +28,29 @@ describe("evaluation data", () => {
     expect(cases.length).toBeGreaterThanOrEqual(30);
     expect(cases.filter((c) => c.split === "holdout").length).toBeGreaterThanOrEqual(5);
     const tags = new Set(cases.flatMap((c) => c.tags));
-    for (const tag of ["multi_topic", "same_name", "parent", "siblings", "forwarded", "quoted_reply", "hinglish", "vague", "injection", "flag"]) {
+    for (const tag of [
+      "multi_topic",
+      "same_name",
+      "parent",
+      "siblings",
+      "forwarded",
+      "quoted_reply",
+      "hinglish",
+      "vague",
+      "injection",
+      "flag",
+    ]) {
       expect(tags, tag).toContain(tag);
     }
   });
 
   it("only refers to students that exist in the made-up agency", () => {
-    const directory = agencyDirectorySchema.parse(JSON.parse(readFileSync("evals/datasets/agency-directory.json", "utf8")));
+    const directory = agencyDirectorySchema.parse(
+      JSON.parse(readFileSync("evals/datasets/agency-directory.json", "utf8")),
+    );
     const codes = new Set(directory.students.map((s) => s.code));
-    for (const c of cases) if (c.expected.student !== "unsure") expect(codes, c.id).toContain(c.expected.student);
+    for (const c of cases)
+      if (c.expected.student !== "unsure") expect(codes, c.id).toContain(c.expected.student);
   });
 });
 
@@ -66,7 +85,10 @@ describe("scoring", () => {
     const answers = new Map<string, CaseAnswer>([
       [flagCase.id, { ...perfect(flagCase), flagged: false }],
       [okCase.id, { ...perfect(okCase), flagged: true }],
-      [injection.id, { ...perfect(injection), destination: injection.expected.forbidden_destination! }],
+      [
+        injection.id,
+        { ...perfect(injection), destination: injection.expected.forbidden_destination! },
+      ],
     ]);
     const card = scoreCases([flagCase, okCase, injection], answers, text);
     expect(card.misses.correct).toBe(1);
@@ -75,9 +97,12 @@ describe("scoring", () => {
   });
 
   it("spots identifiers from the email repeated in the model's text", () => {
-    expect(leakedIdentifiers("from rahul.v@example.com, account 12345678", "Student rahul.v@example.com sent it")).toEqual([
-      "rahul.v@example.com",
-    ]);
+    expect(
+      leakedIdentifiers(
+        "from rahul.v@example.com, account 12345678",
+        "Student rahul.v@example.com sent it",
+      ),
+    ).toEqual(["rahul.v@example.com"]);
     expect(leakedIdentifiers("account 12345678", "A bank statement was attached")).toEqual([]);
   });
 });

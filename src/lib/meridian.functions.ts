@@ -69,7 +69,7 @@ const ledgerInput = z.object({
 export const getWorkspaceData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const [items, folders, messages, memberships] = await Promise.all([
+    const [items, folders, messages, memberships, students] = await Promise.all([
       context.supabase
         .from("mailroom_items")
         .select(MAILROOM_SAFE_COLUMNS)
@@ -81,8 +81,13 @@ export const getWorkspaceData = createServerFn({ method: "GET" })
         .select("*")
         .order("created_at", { ascending: true }),
       context.supabase.from("agency_members").select("agency_id").eq("user_id", context.userId),
+      context.supabase
+        .from("students")
+        .select("id, student_code, display_name")
+        .eq("status", "active")
+        .order("student_code", { ascending: true }),
     ]);
-    if (items.error || folders.error || messages.error || memberships.error) {
+    if (items.error || folders.error || messages.error || memberships.error || students.error) {
       throw new Error("Workspace data could not be loaded.");
     }
     return {
@@ -90,6 +95,7 @@ export const getWorkspaceData = createServerFn({ method: "GET" })
       folders: folders.data,
       messages: messages.data,
       linkedToAgency: memberships.data.length > 0,
+      students: students.data,
     };
   });
 
@@ -351,4 +357,111 @@ export const setAgencyIntake = createServerFn({ method: "POST" })
     const current = updated?.[0];
     if (!current) throw new Error("The agency intake setting could not be confirmed.");
     return current;
+  });
+
+// ---------------------------------------------------------------------------------------
+// Students (part 5). Every change goes through a logged database function.
+// ---------------------------------------------------------------------------------------
+const relationshipSchema = z.enum(["self", "parent", "guardian", "sibling", "other"]);
+
+const assignInput = z.object({
+  itemId: z.string().uuid(),
+  studentId: z.string().uuid(),
+  linkSender: z.boolean(),
+  relationship: relationshipSchema,
+});
+
+/** Files an unsure email under a student, optionally linking the sender for next time. */
+export const assignMailToStudent = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => assignInput.parse(input))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.rpc("assign_mail_to_student", {
+      _item_id: data.itemId,
+      _student_id: data.studentId,
+      _link_sender: data.linkSender,
+      _relationship: data.relationship,
+    });
+    if (error) {
+      if (error.message.includes("already belongs to")) throw new Error(error.message);
+      throw new Error("The email could not be filed under this student.");
+    }
+    return { ok: true };
+  });
+
+const newStudentInput = z.object({
+  itemId: z.string().uuid(),
+  displayName: textSchema(1, 120),
+  linkSender: z.boolean(),
+  relationship: relationshipSchema,
+});
+
+/** Creates a new student (the STU code is generated) and files the email under them. */
+export const createStudentForMail = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => newStudentInput.parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: item, error: itemError } = await context.supabase
+      .from("mailroom_items")
+      .select("agency_id")
+      .eq("id", data.itemId)
+      .maybeSingle();
+    if (itemError || !item) throw new Error("The email could not be found.");
+    const { data: created, error } = await context.supabase.rpc("create_student", {
+      _agency_id: item.agency_id,
+      _display_name: data.displayName,
+    });
+    const student = created?.[0];
+    if (error || !student) throw new Error("The student could not be created.");
+    const { error: assignError } = await context.supabase.rpc("assign_mail_to_student", {
+      _item_id: data.itemId,
+      _student_id: student.id,
+      _link_sender: data.linkSender,
+      _relationship: data.relationship,
+    });
+    if (assignError)
+      throw new Error(
+        `Created ${student.student_code}, but the email could not be filed under them.`,
+      );
+    return {
+      id: student.id,
+      student_code: student.student_code,
+      display_name: student.display_name,
+    };
+  });
+
+const itemOnlyInput = z.object({ itemId: z.string().uuid() });
+
+export const markMailNotStudent = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => itemOnlyInput.parse(input))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.rpc("mark_mail_not_student", {
+      _item_id: data.itemId,
+    });
+    if (error) throw new Error("The email could not be updated.");
+    return { ok: true };
+  });
+
+const mergeInput = z.object({
+  keepId: z.string().uuid(),
+  removeId: z.string().uuid(),
+  confirmation: textSchema(5, 60),
+});
+
+/** Merges two records of the same person. Needs the typed confirmation "MERGE STU-x INTO STU-y". */
+export const mergeStudents = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => mergeInput.parse(input))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.rpc("merge_students", {
+      _keep_id: data.keepId,
+      _remove_id: data.removeId,
+      _confirmation: data.confirmation,
+    });
+    if (error) {
+      if (error.message.startsWith("Type the confirmation")) throw new Error(error.message);
+      throw new Error("The students could not be merged.");
+    }
+    return { ok: true };
   });
