@@ -1,0 +1,19 @@
+- [x] Priority 1 — Privacy: clear disallowed stored mail fields and expose only approved metadata.
+- [ ] Priority 1B — Founder on/off switch; begin only after Priority 1 is verified.
+- [ ] Priority 2 — Real email intake; begin only after Priority 1B is verified.
+- [ ] Priority 3 — Real document checking; begin only after Priority 2 is verified.
+- [ ] Priority 4 — Four-lane sorting; begin only after Priority 3 is verified.
+- [ ] Priority 5 — Staff approval; begin only after Priority 4 is verified.
+- [ ] Priority 6 — Demo cleanup and privacy page; begin only after Priority 5 is verified.
+- [ ] Supplemental brief details: reconcile with the ordered priorities before implementation.
+
+- [x] Confirm Cloud activation, email sign-in, Google and Lovable providers, and protected data schema.
+- [x] Build mailroom, audit analytics, executive support, and confirmation-based review.
+- [x] Add founder-only ledger and automatic admin assignment for the named founder.
+- [x] Enable live shared updates across workspace screens.
+- [ ] Verify sign-in, shared records, review audit, and responsive layouts; authenticated flow is blocked until an account exists.
+- [x] Compare the new product brief and update the service area to the latest version.
+- [x] Remove the Lovable sign-in option; retain work email, password, and Google sign-in.
+- [x] Add secure, non-persistent pasted-mail classification with AI Gateway and routing recommendations.
+- [x] Add the Raw Inbox / Sorted toggle with 18 unread examples.
+- [ ] Verify mobile/desktop layouts and the signed-in classification flow; no auth users exist yet.
