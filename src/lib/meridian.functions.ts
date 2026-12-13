@@ -17,10 +17,10 @@ import { SUB_ITEM_COLUMNS } from "@/lib/sub-items-context";
 
 const textSchema = (min: number, max: number) => z.string().trim().min(min).max(max);
 
-type AuthedContext = { supabase: SupabaseClient<Database>; userId: string };
+export type AuthedContext = { supabase: SupabaseClient<Database>; userId: string };
 
 /** The agency the signed-in user works for. Every new record is filed under it. */
-async function requireMyAgencyId(context: AuthedContext): Promise<string> {
+export async function requireMyAgencyId(context: AuthedContext): Promise<string> {
   const { data, error } = await context.supabase
     .from("agency_members")
     .select("agency_id, created_at")
@@ -70,7 +70,7 @@ const ledgerInput = z.object({
 export const getWorkspaceData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const [items, folders, messages, memberships, students, subItems] = await Promise.all([
+    const [items, folders, messages, memberships, students, subItems, mailbox] = await Promise.all([
       context.supabase
         .from("mailroom_items")
         .select(MAILROOM_SAFE_COLUMNS)
@@ -91,6 +91,7 @@ export const getWorkspaceData = createServerFn({ method: "GET" })
         .from("mail_sub_items")
         .select(SUB_ITEM_COLUMNS)
         .order("position", { ascending: true }),
+      context.supabase.from("agency_mailboxes").select("email_address").limit(1).maybeSingle(),
     ]);
     if (
       items.error ||
@@ -109,6 +110,8 @@ export const getWorkspaceData = createServerFn({ method: "GET" })
       linkedToAgency: memberships.data.length > 0,
       students: students.data,
       subItems: subItems.data,
+      // Used only to build "Open original in Gmail" links.
+      mailboxEmail: mailbox.data?.email_address ?? null,
     };
   });
 

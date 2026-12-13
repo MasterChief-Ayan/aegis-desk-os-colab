@@ -18,6 +18,8 @@ describe("mailroom data returned to staff", () => {
       "match_status",
       "match_reason",
       "match_suggestion_ids",
+      "gmail_thread_id",
+      "received_at",
     ]);
   });
 });

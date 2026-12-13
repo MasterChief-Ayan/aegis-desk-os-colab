@@ -14,6 +14,101 @@ export type Database = {
   }
   public: {
     Tables: {
+      intake_jobs: {
+        Row: {
+          agency_id: string
+          attempts: number
+          created_at: string
+          dedupe_key: string
+          id: number
+          kind: string
+          last_error: string | null
+          locked_at: string | null
+          max_attempts: number
+          note: string | null
+          payload: Json
+          run_after: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          attempts?: number
+          created_at?: string
+          dedupe_key: string
+          id?: number
+          kind: string
+          last_error?: string | null
+          locked_at?: string | null
+          max_attempts?: number
+          note?: string | null
+          payload?: Json
+          run_after?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          agency_id?: string
+          attempts?: number
+          created_at?: string
+          dedupe_key?: string
+          id?: number
+          kind?: string
+          last_error?: string | null
+          locked_at?: string | null
+          max_attempts?: number
+          note?: string | null
+          payload?: Json
+          run_after?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      agency_mailboxes: {
+        Row: {
+          agency_id: string
+          connected_at: string
+          connected_by: string | null
+          email_address: string
+          id: string
+          last_error: string | null
+          last_history_id: string | null
+          refresh_token_ciphertext: string | null
+          status: string
+          updated_at: string
+          watch_expires_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          connected_at?: string
+          connected_by?: string | null
+          email_address: string
+          id?: string
+          last_error?: string | null
+          last_history_id?: string | null
+          refresh_token_ciphertext?: string | null
+          status?: string
+          updated_at?: string
+          watch_expires_at?: string | null
+        }
+        Update: {
+          agency_id?: string
+          connected_at?: string
+          connected_by?: string | null
+          email_address?: string
+          id?: string
+          last_error?: string | null
+          last_history_id?: string | null
+          refresh_token_ciphertext?: string | null
+          status?: string
+          updated_at?: string
+          watch_expires_at?: string | null
+        }
+        Relationships: []
+      }
       mail_sub_items: {
         Row: {
           agency_id: string
@@ -316,6 +411,9 @@ export type Database = {
       }
       mailroom_items: {
         Row: {
+          received_at: string | null
+          gmail_thread_id: string | null
+          gmail_message_id: string | null
           match_suggestion_ids: string[]
           match_reason: string | null
           match_status: Database["public"]["Enums"]["mail_match_status"]
@@ -338,6 +436,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          received_at?: string | null
+          gmail_thread_id?: string | null
+          gmail_message_id?: string | null
           match_suggestion_ids?: string[]
           match_reason?: string | null
           match_status?: Database["public"]["Enums"]["mail_match_status"]
@@ -359,6 +460,9 @@ export type Database = {
           target_country?: string
         }
         Update: {
+          received_at?: string | null
+          gmail_thread_id?: string | null
+          gmail_message_id?: string | null
           match_suggestion_ids?: string[]
           match_reason?: string | null
           match_status?: Database["public"]["Enums"]["mail_match_status"]
@@ -433,6 +537,46 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      disconnect_agency_mailbox: {
+        Args: { _agency_id: string }
+        Returns: undefined
+      }
+      retry_intake_job: {
+        Args: { _job_id: number }
+        Returns: undefined
+      }
+      intake_failures: {
+        Args: { _agency_id: string }
+        Returns: { job_id: number; kind: string; gmail_message_id: string | null; attempts: number; last_error: string | null; failed_at: string }[]
+      }
+      intake_health: {
+        Args: { _agency_id: string }
+        Returns: { waiting: number; working: number; could_not_process: number; processed_last_day: number }[]
+      }
+      store_processed_mail: {
+        Args: { _mail: Json }
+        Returns: string
+      }
+      release_intake_job: {
+        Args: { _job_id: number }
+        Returns: undefined
+      }
+      fail_intake_job: {
+        Args: { _job_id: number; _error: string; _give_up?: boolean }
+        Returns: string
+      }
+      complete_intake_job: {
+        Args: { _job_id: number; _note: string }
+        Returns: undefined
+      }
+      claim_intake_jobs: {
+        Args: { _limit: number }
+        Returns: Database["public"]["Tables"]["intake_jobs"]["Row"][]
+      }
+      enqueue_intake_job: {
+        Args: { _agency_id: string; _kind: string; _payload: Json; _dedupe_key: string }
+        Returns: boolean
+      }
       approve_sub_item: {
         Args: { _sub_item_id: string; _confirmation: string }
         Returns: undefined

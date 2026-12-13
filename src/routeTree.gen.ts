@@ -11,6 +11,9 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SuperAdminLedgerRouteImport } from './routes/super-admin-ledger'
+import { Route as ApiGmailPushRouteImport } from './routes/api/gmail/push'
+import { Route as ApiIntakeRunRouteImport } from './routes/api/intake/run'
+import { Route as ApiGmailOauthCallbackRouteImport } from './routes/api/gmail/oauth/callback'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,31 +25,74 @@ const SuperAdminLedgerRoute = SuperAdminLedgerRouteImport.update({
   path: '/super-admin-ledger',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiGmailPushRoute = ApiGmailPushRouteImport.update({
+  id: '/api/gmail/push',
+  path: '/api/gmail/push',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiIntakeRunRoute = ApiIntakeRunRouteImport.update({
+  id: '/api/intake/run',
+  path: '/api/intake/run',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiGmailOauthCallbackRoute = ApiGmailOauthCallbackRouteImport.update({
+  id: '/api/gmail/oauth/callback',
+  path: '/api/gmail/oauth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/super-admin-ledger': typeof SuperAdminLedgerRoute
+  '/api/gmail/push': typeof ApiGmailPushRoute
+  '/api/intake/run': typeof ApiIntakeRunRoute
+  '/api/gmail/oauth/callback': typeof ApiGmailOauthCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/super-admin-ledger': typeof SuperAdminLedgerRoute
+  '/api/gmail/push': typeof ApiGmailPushRoute
+  '/api/intake/run': typeof ApiIntakeRunRoute
+  '/api/gmail/oauth/callback': typeof ApiGmailOauthCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/super-admin-ledger': typeof SuperAdminLedgerRoute
+  '/api/gmail/push': typeof ApiGmailPushRoute
+  '/api/intake/run': typeof ApiIntakeRunRoute
+  '/api/gmail/oauth/callback': typeof ApiGmailOauthCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/super-admin-ledger'
+  fullPaths:
+    | '/'
+    | '/super-admin-ledger'
+    | '/api/gmail/push'
+    | '/api/intake/run'
+    | '/api/gmail/oauth/callback'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/super-admin-ledger'
-  id: '__root__' | '/' | '/super-admin-ledger'
+  to:
+    | '/'
+    | '/super-admin-ledger'
+    | '/api/gmail/push'
+    | '/api/intake/run'
+    | '/api/gmail/oauth/callback'
+  id:
+    | '__root__'
+    | '/'
+    | '/super-admin-ledger'
+    | '/api/gmail/push'
+    | '/api/intake/run'
+    | '/api/gmail/oauth/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SuperAdminLedgerRoute: typeof SuperAdminLedgerRoute
+  ApiGmailPushRoute: typeof ApiGmailPushRoute
+  ApiIntakeRunRoute: typeof ApiIntakeRunRoute
+  ApiGmailOauthCallbackRoute: typeof ApiGmailOauthCallbackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -65,12 +111,36 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SuperAdminLedgerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/gmail/push': {
+      id: '/api/gmail/push'
+      path: '/api/gmail/push'
+      fullPath: '/api/gmail/push'
+      preLoaderRoute: typeof ApiGmailPushRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/intake/run': {
+      id: '/api/intake/run'
+      path: '/api/intake/run'
+      fullPath: '/api/intake/run'
+      preLoaderRoute: typeof ApiIntakeRunRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/gmail/oauth/callback': {
+      id: '/api/gmail/oauth/callback'
+      path: '/api/gmail/oauth/callback'
+      fullPath: '/api/gmail/oauth/callback'
+      preLoaderRoute: typeof ApiGmailOauthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SuperAdminLedgerRoute: SuperAdminLedgerRoute,
+  ApiGmailPushRoute: ApiGmailPushRoute,
+  ApiIntakeRunRoute: ApiIntakeRunRoute,
+  ApiGmailOauthCallbackRoute: ApiGmailOauthCallbackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

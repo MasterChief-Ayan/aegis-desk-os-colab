@@ -7,6 +7,8 @@ Originally prototyped in Lovable; now runs on its own Supabase project.
 
 - **Setup and deployment:** see [SETUP.md](SETUP.md)
 - **Rules for code changes:** see [AGENTS.md](AGENTS.md)
+- **Gmail intake (read-only):** see [SETUP.md, step 8](SETUP.md#8-email-intake-from-gmail-new-mail-arrives-by-itself)
+- **Quality tests for the AI:** see [evals/README.md](evals/README.md)
 
 ## Development
 

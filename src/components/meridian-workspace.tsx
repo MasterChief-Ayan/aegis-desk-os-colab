@@ -37,6 +37,8 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { MeridianAuth } from "@/components/meridian-auth";
 import { UnmatchedBox } from "@/components/unmatched-box";
+import { IntakeCard } from "@/components/intake-card";
+import { gmailLink } from "@/lib/gmail/message";
 import { SubItemChips, SubItemList } from "@/components/sub-item-list";
 import { groupSubItems, SubItemsByMail, useSubItems, type SubItemView } from "@/lib/sub-items-context";
 import { StudentLabels, studentLabelMap, useStudentLabel, type StudentSummary } from "@/lib/student-labels";
@@ -47,7 +49,7 @@ import { approveMailroomItem, classifyIncomingMail, createCustomFolder, getWorks
 import type { Tables } from "@/integrations/supabase/types";
 import { supabase } from "@/integrations/supabase/client";
 
-type MailItem = Pick<Tables<"mailroom_items">, "id" | "counselor_email" | "subject" | "folder_key" | "fault_detail" | "status" | "created_at" | "approved_by" | "approved_at" | "student_id" | "match_status" | "match_reason" | "match_suggestion_ids">;
+type MailItem = Pick<Tables<"mailroom_items">, "id" | "counselor_email" | "subject" | "folder_key" | "fault_detail" | "status" | "created_at" | "approved_by" | "approved_at" | "student_id" | "match_status" | "match_reason" | "match_suggestion_ids" | "gmail_thread_id" | "received_at">;
 type Folder = Tables<"custom_folders">;
 type SupportMessage = Tables<"support_messages">;
 
@@ -96,6 +98,7 @@ export function MeridianWorkspace() {
   const [messageDraft, setMessageDraft] = useState("");
   const [confirmDecision, setConfirmDecision] = useState(false);
   const [linkedToAgency, setLinkedToAgency] = useState(true);
+  const [mailboxEmail, setMailboxEmail] = useState<string | null>(null);
   const [students, setStudents] = useState<StudentSummary[]>([]);
   const [subItems, setSubItems] = useState<SubItemView[]>([]);
 
@@ -107,6 +110,7 @@ export function MeridianWorkspace() {
       setFolders(data.folders);
       setMessages(data.messages);
       setLinkedToAgency(data.linkedToAgency);
+      setMailboxEmail(data.mailboxEmail);
       setStudents(data.students);
       setSubItems(data.subItems);
     } catch {
@@ -316,7 +320,7 @@ export function MeridianWorkspace() {
       </div>
 
       <FolderDialog open={folderOpen} onOpenChange={setFolderOpen} saving={saving} onSubmit={handleCreateFolder} />
-      <ReviewDialog item={selectedItem} subItems={selectedItem ? groupSubItems(subItems).get(selectedItem.id) ?? [] : []} onSubItemsChanged={() => void refresh()} open={Boolean(selectedItem)} onOpenChange={(open) => { if (!open) { setSelectedItem(null); setConfirmDecision(false); } }} confirm={confirmDecision} onConfirmChange={setConfirmDecision} onApprove={handleApprove} saving={saving} />
+      <ReviewDialog item={selectedItem} mailboxEmail={mailboxEmail} subItems={selectedItem ? groupSubItems(subItems).get(selectedItem.id) ?? [] : []} onSubItemsChanged={() => void refresh()} open={Boolean(selectedItem)} onOpenChange={(open) => { if (!open) { setSelectedItem(null); setConfirmDecision(false); } }} confirm={confirmDecision} onConfirmChange={setConfirmDecision} onApprove={handleApprove} saving={saving} />
     </div>
   );
 }
@@ -365,6 +369,7 @@ function MailroomView({ items, folders, loading, sortedView, onSelect, students,
           {stats.map(({ label, value, icon: Icon }) => <div key={label} className="flex items-center gap-4 py-4 sm:px-5 sm:first:pl-0"><div className="grid size-9 place-items-center rounded-lg bg-secondary text-primary"><Icon className="size-4" /></div><div><div className="font-display text-xl font-semibold tabular-nums">{loading ? "…" : value}</div><div className="mt-0.5 text-xs text-muted-foreground">{label}</div></div></div>)}
         </div>
         <div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="font-display text-base font-semibold">{sortedView ? "Your inbox" : "Raw inbox"}</h3><p className="mt-1 text-xs text-muted-foreground">{sortedView ? `${items.length} anonymized records` : "18 unread messages · unprocessed"} · updated {new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date())}</p></div><div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex"><SlidersHorizontal className="size-3.5" />{sortedView ? "Sorted by arrival" : "Newest first · not sorted"}</div></div>
+        {sortedView && <IntakeCard />}
         {sortedView && <UnmatchedBox items={items.filter((item) => item.match_status === "unsure")} students={students} onChanged={onChanged} />}
         <div key={sortedView ? "sorted" : "raw"} className="mailroom-view-enter">
           {sortedView ? <div className="grid grid-cols-4 gap-4 overflow-x-auto pb-3">
@@ -438,7 +443,7 @@ function FolderDialog({ open, onOpenChange, saving, onSubmit }: { open: boolean;
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[90vh] overflow-auto sm:max-w-lg"><DialogHeader className="text-left"><div className="mb-2 grid size-10 place-items-center rounded-lg bg-secondary text-primary"><FolderPlus className="size-5" /></div><DialogTitle className="font-display">Add a custom folder</DialogTitle><DialogDescription>Give your team a shared place for a particular kind of correspondence.</DialogDescription></DialogHeader><form className="space-y-4" onSubmit={onSubmit}><div className="space-y-2"><Label htmlFor="folder-name">Folder name</Label><Input id="folder-name" name="folder-name" placeholder="e.g. Scholarship follow-up" minLength={2} maxLength={48} required /></div><div className="space-y-2"><Label htmlFor="folder-rule">Sorting rule</Label><Textarea id="folder-rule" name="folder-rule" placeholder="Describe what belongs in this folder…" className="min-h-28" minLength={8} maxLength={300} required /><p className="text-[11px] text-muted-foreground">A clear rule helps your team sort consistently.</p></div><div className="flex justify-end gap-2 pt-2"><Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button type="submit" disabled={saving}><Plus className="size-4" />{saving ? "Saving…" : "Create folder"}</Button></div></form></DialogContent></Dialog>;
 }
 
-function ReviewDialog({ item, subItems, onSubItemsChanged, open, onOpenChange, confirm, onConfirmChange, onApprove, saving }: { item: MailItem | null; subItems: SubItemView[]; onSubItemsChanged: () => void; open: boolean; onOpenChange: (open: boolean) => void; confirm: boolean; onConfirmChange: (value: boolean) => void; onApprove: () => void; saving: boolean }) {
+function ReviewDialog({ item, mailboxEmail, subItems, onSubItemsChanged, open, onOpenChange, confirm, onConfirmChange, onApprove, saving }: { item: MailItem | null; mailboxEmail: string | null; subItems: SubItemView[]; onSubItemsChanged: () => void; open: boolean; onOpenChange: (open: boolean) => void; confirm: boolean; onConfirmChange: (value: boolean) => void; onApprove: () => void; saving: boolean }) {
   if (!item) return null;
   const approved = item.status === "approved";
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[94vh] overflow-auto p-0 sm:max-w-5xl">
@@ -449,7 +454,7 @@ function ReviewDialog({ item, subItems, onSubItemsChanged, open, onOpenChange, c
       </div>
       <div className="flex flex-col p-5 md:p-7"><div className="flex items-center justify-between"><div><div className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Compliance review</div><h3 className="mt-1 font-display text-base font-semibold">Review findings</h3></div><Button variant="ghost" size="icon" className="size-8 md:hidden" aria-label="Close" onClick={() => onOpenChange(false)}><X className="size-4" /></Button></div>
         <div className="mt-5 space-y-3"><SubItemList subItems={subItems} onChanged={onSubItemsChanged} />{item.fault_detail ? <div className="border border-destructive/35 bg-destructive/5 p-3.5"><div className="flex items-center gap-2 text-xs font-semibold text-destructive"><ShieldAlert className="size-4" />Flag for staff review</div><p className="mt-2 text-xs leading-5 text-muted-foreground">{item.fault_detail}</p></div> : <div className="border border-primary/25 bg-primary/5 p-3.5"><div className="flex items-center gap-2 text-xs font-semibold text-primary"><CheckCircle2 className="size-4" />No active flags</div><p className="mt-2 text-xs leading-5 text-muted-foreground">This record has no unresolved review notes.</p></div>}
-          <div className="border border-border p-3.5"><div className="text-[10px] uppercase tracking-[0.1em] text-muted-foreground">Correspondence</div><div className="mt-2 text-xs font-medium">{item.counselor_email}</div><div className="mt-1 text-[11px] text-muted-foreground">{shortDate(item.created_at)}</div><p className="mt-3 text-xs leading-5 text-muted-foreground">{item.subject}</p></div>
+          <div className="border border-border p-3.5"><div className="text-[10px] uppercase tracking-[0.1em] text-muted-foreground">Correspondence</div><div className="mt-2 text-xs font-medium">{item.counselor_email}</div><div className="mt-1 text-[11px] text-muted-foreground">{shortDate(item.received_at ?? item.created_at)}</div><p className="mt-3 text-xs leading-5 text-muted-foreground">{item.subject}</p>{mailboxEmail && item.gmail_thread_id && <a href={gmailLink(mailboxEmail, item.gmail_thread_id)} target="_blank" rel="noreferrer noopener" className="mt-3 inline-block text-[11px] font-medium text-primary underline-offset-2 hover:underline">Open original in Gmail</a>}</div>
           <div className="flex items-start gap-2 border border-border bg-secondary/50 p-3 text-[10px] leading-4 text-muted-foreground"><Shield className="mt-0.5 size-3.5 shrink-0 text-primary" />Document contents are not stored. This panel shows masked review context and recorded findings only.</div>
         </div>
       </div>
