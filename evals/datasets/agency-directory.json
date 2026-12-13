@@ -1,0 +1,113 @@
+{
+  "note": "A made-up agency's student list. Every name and address is fictional.",
+  "students": [
+    {
+      "code": "STU-0001",
+      "name": "Priya Sharma",
+      "identifiers": [
+        {
+          "type": "email",
+          "value": "priya.sharma.2003@example.com",
+          "relationship": "self"
+        },
+        {
+          "type": "email",
+          "value": "rajesh.sharma@example.com",
+          "relationship": "parent"
+        }
+      ]
+    },
+    {
+      "code": "STU-0002",
+      "name": "Priya Sharma",
+      "identifiers": [
+        {
+          "type": "email",
+          "value": "priyasharma.ldh@example.com",
+          "relationship": "self"
+        }
+      ]
+    },
+    {
+      "code": "STU-0003",
+      "name": "Rahul Verma",
+      "identifiers": [
+        {
+          "type": "email",
+          "value": "rahul.v@example.com",
+          "relationship": "self"
+        }
+      ]
+    },
+    {
+      "code": "STU-0004",
+      "name": "Aman Gill",
+      "identifiers": [
+        {
+          "type": "email",
+          "value": "aman.gill@example.com",
+          "relationship": "self"
+        },
+        {
+          "type": "email",
+          "value": "gurpreet.gill@example.com",
+          "relationship": "parent"
+        }
+      ]
+    },
+    {
+      "code": "STU-0005",
+      "name": "Simran Gill",
+      "identifiers": [
+        {
+          "type": "email",
+          "value": "simran.gill@example.com",
+          "relationship": "self"
+        },
+        {
+          "type": "email",
+          "value": "gurpreet.gill@example.com",
+          "relationship": "parent"
+        }
+      ]
+    },
+    {
+      "code": "STU-0006",
+      "name": "Neha Khan",
+      "identifiers": [
+        {
+          "type": "email",
+          "value": "neha.khan@example.com",
+          "relationship": "self"
+        }
+      ]
+    },
+    {
+      "code": "STU-0007",
+      "name": "Arjun Mehta",
+      "identifiers": [
+        {
+          "type": "email",
+          "value": "arjun.mehta@example.com",
+          "relationship": "self"
+        },
+        {
+          "type": "email",
+          "value": "arjun.m.personal@example.com",
+          "relationship": "self"
+        }
+      ]
+    },
+    {
+      "code": "STU-0008",
+      "name": "Sana Ali",
+      "identifiers": [
+        {
+          "type": "email",
+          "value": "sana.ali@example.com",
+          "relationship": "self"
+        }
+      ]
+    }
+  ]
+}

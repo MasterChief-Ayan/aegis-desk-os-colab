@@ -11,7 +11,9 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "eval": "bun evals/run.ts",
+    "test:db": "./scripts/test-db.sh"
   },
   "overrides": {
     "rolldown": "1.2.1"

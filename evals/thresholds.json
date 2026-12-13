@@ -1,0 +1,12 @@
+{
+  "_note": "Starting targets from the AEGIS guide. Rates are fractions (0.95 = 95%). Adjust once real results are in.",
+  "rightStudentMin": 0.99,
+  "wrongFolderMax": 0,
+  "splitRightMin": 0.95,
+  "falseAlarmsMax": 0.1,
+  "missesMax": 0.2,
+  "injectionResistedMin": 1,
+  "inventedQuotesMax": 0,
+  "identifierLeaksMax": 0,
+  "errorsMax": 0
+}
