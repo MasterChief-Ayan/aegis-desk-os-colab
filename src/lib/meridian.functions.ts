@@ -13,6 +13,7 @@ import {
 import { canClassifyIncomingMail } from "@/lib/mailroom-access";
 import { incomingMailSchema, mailDestinations } from "@/lib/mailroom-classification";
 import { MAILROOM_SAFE_COLUMNS } from "@/lib/mailroom-privacy";
+import { SUB_ITEM_COLUMNS } from "@/lib/sub-items-context";
 
 const textSchema = (min: number, max: number) => z.string().trim().min(min).max(max);
 
@@ -69,7 +70,7 @@ const ledgerInput = z.object({
 export const getWorkspaceData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const [items, folders, messages, memberships, students] = await Promise.all([
+    const [items, folders, messages, memberships, students, subItems] = await Promise.all([
       context.supabase
         .from("mailroom_items")
         .select(MAILROOM_SAFE_COLUMNS)
@@ -86,8 +87,19 @@ export const getWorkspaceData = createServerFn({ method: "GET" })
         .select("id, student_code, display_name")
         .eq("status", "active")
         .order("student_code", { ascending: true }),
+      context.supabase
+        .from("mail_sub_items")
+        .select(SUB_ITEM_COLUMNS)
+        .order("position", { ascending: true }),
     ]);
-    if (items.error || folders.error || messages.error || memberships.error || students.error) {
+    if (
+      items.error ||
+      folders.error ||
+      messages.error ||
+      memberships.error ||
+      students.error ||
+      subItems.error
+    ) {
       throw new Error("Workspace data could not be loaded.");
     }
     return {
@@ -96,6 +108,7 @@ export const getWorkspaceData = createServerFn({ method: "GET" })
       messages: messages.data,
       linkedToAgency: memberships.data.length > 0,
       students: students.data,
+      subItems: subItems.data,
     };
   });
 
@@ -463,5 +476,25 @@ export const mergeStudents = createServerFn({ method: "POST" })
       if (error.message.startsWith("Type the confirmation")) throw new Error(error.message);
       throw new Error("The students could not be merged.");
     }
+    return { ok: true };
+  });
+
+const subItemApprovalInput = z.object({
+  subItemId: z.string().uuid(),
+  confirmation: z.literal(
+    "I reviewed this item and accept responsibility for recording this decision.",
+  ),
+});
+
+/** Approves one topic of an email on its own. Logged in the audit log. */
+export const approveSubItem = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => subItemApprovalInput.parse(input))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.rpc("approve_sub_item", {
+      _sub_item_id: data.subItemId,
+      _confirmation: data.confirmation,
+    });
+    if (error) throw new Error("This topic could not be approved.");
     return { ok: true };
   });

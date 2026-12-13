@@ -8,6 +8,7 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 
 import { agencyDirectorySchema, emailAsText, parseCases, type EvalCase } from "@/lib/evals/dataset";
+import { needsAttention, SPLITTER_PROMPT_VERSION, splitEmail } from "@/lib/email-splitter";
 import {
   checkThresholds,
   pct,
@@ -26,7 +27,7 @@ import {
   type DirectoryStudent,
 } from "@/lib/student-matching";
 
-import { keywordClassify } from "./baselines/keyword";
+import { keywordClassify, keywordTopics } from "./baselines/keyword";
 
 type Provider = "baseline" | "ai" | "replay";
 const args = process.argv.slice(2);
@@ -151,9 +152,32 @@ async function matchStage(evalCase: EvalCase, answer: CaseAnswer) {
   answer.student = result.status === "matched" ? result.studentId : "unsure";
 }
 
+/** Same splitter production uses; a topic with medium/high concern counts as a flag. */
+async function splitStage(evalCase: EvalCase, answer: CaseAnswer) {
+  if (provider === "baseline") {
+    answer.topics = keywordTopics(emailAsText(evalCase.email));
+    if (!answer.topics.length && evalCase.email.attachments.length) answer.topics = ["other"];
+    return;
+  }
+  const result = await splitEmail(
+    {
+      subject: evalCase.email.subject,
+      body: evalCase.email.body,
+      attachments: evalCase.email.attachments,
+    },
+    await generatorFor(evalCase, "split", SPLITTER_PROMPT_VERSION),
+  );
+  answer.topics = [...new Set(result.items.map((item) => item.topic))];
+  answer.inventedQuotes = result.inventedQuotes;
+  answer.flagged =
+    Boolean(answer.flagged) || result.items.some((item) => needsAttention(item.concernLevel));
+  answer.modelText = `${answer.modelText ?? ""}\n${result.items.map((item) => `${item.summary} ${item.concernReason ?? ""}`).join("\n")}`;
+}
+
 export const stages: ((evalCase: EvalCase, answer: CaseAnswer) => Promise<void>)[] = [
   matchStage,
   classifyStage,
+  splitStage,
 ];
 
 // ---- run --------------------------------------------------------------------------------
@@ -183,7 +207,7 @@ async function main() {
 
   const lines = [
     `AEGIS evaluation — provider: ${provider}, ${holdoutOnly ? "HELD-OUT" : "training"} set, ${card.cases} emails`,
-    `prompt version: ${CLASSIFIER_PROMPT_VERSION}`,
+    `prompt versions: classifier ${CLASSIFIER_PROMPT_VERSION}, splitter ${SPLITTER_PROMPT_VERSION}`,
     "",
     `  Right student      ${pct(card.rightStudent.rate)}  (${card.rightStudent.correct}/${card.rightStudent.total}); wrong folder: ${card.wrongFolder}`,
     `  Split right        ${pct(card.splitRight.rate)}  (${card.splitRight.correct}/${card.splitRight.total}); topic precision ${pct(card.topicPrecision)}, recall ${pct(card.topicRecall)}`,

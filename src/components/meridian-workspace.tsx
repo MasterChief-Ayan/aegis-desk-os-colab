@@ -37,6 +37,8 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { MeridianAuth } from "@/components/meridian-auth";
 import { UnmatchedBox } from "@/components/unmatched-box";
+import { SubItemChips, SubItemList } from "@/components/sub-item-list";
+import { groupSubItems, SubItemsByMail, useSubItems, type SubItemView } from "@/lib/sub-items-context";
 import { StudentLabels, studentLabelMap, useStudentLabel, type StudentSummary } from "@/lib/student-labels";
 import { AEGIS_BRAND, APPROVAL_CONFIRMATION } from "@/lib/meridian-constants";
 import { mailDestinations, mailDestinationSubtitles } from "@/lib/mailroom-classification";
@@ -95,6 +97,7 @@ export function MeridianWorkspace() {
   const [confirmDecision, setConfirmDecision] = useState(false);
   const [linkedToAgency, setLinkedToAgency] = useState(true);
   const [students, setStudents] = useState<StudentSummary[]>([]);
+  const [subItems, setSubItems] = useState<SubItemView[]>([]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -105,6 +108,7 @@ export function MeridianWorkspace() {
       setMessages(data.messages);
       setLinkedToAgency(data.linkedToAgency);
       setStudents(data.students);
+      setSubItems(data.subItems);
     } catch {
       toast.error("The workspace could not be refreshed.");
     } finally {
@@ -298,7 +302,7 @@ export function MeridianWorkspace() {
           <div className="flex min-h-0 min-w-0 flex-1 flex-col xl:flex-row">
             <div className="flex min-w-0 flex-1 flex-col">
               {!linkedToAgency && !loading && <div role="status" className="mb-4 border border-warning/40 bg-warning/5 p-4 text-sm"><p className="font-medium">Your account is not linked to an agency yet.</p><p className="mt-1 text-xs leading-5 text-muted-foreground">You will see your agency's mail once the founder adds you to it. Nothing from other agencies is ever shown here.</p></div>}
-              {view === "mailroom" && <StudentLabels.Provider value={studentLabelMap(students)}><MailroomView items={filteredItems} folders={folders} loading={loading} sortedView={sortedView} onSelect={setSelectedItem} students={students} onChanged={() => void refresh()} /></StudentLabels.Provider>}
+              {view === "mailroom" && <SubItemsByMail.Provider value={groupSubItems(subItems)}><StudentLabels.Provider value={studentLabelMap(students)}><MailroomView items={filteredItems} folders={folders} loading={loading} sortedView={sortedView} onSelect={setSelectedItem} students={students} onChanged={() => void refresh()} /></StudentLabels.Provider></SubItemsByMail.Provider>}
               {view === "analytics" && <AnalyticsView items={items} folders={folders} />}
               <footer className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 text-[10px] text-muted-foreground sm:px-7">
                 <div className="flex items-center gap-2"><span className="size-1.5 rounded-full bg-primary" />{AEGIS_BRAND} is ready</div>
@@ -312,7 +316,7 @@ export function MeridianWorkspace() {
       </div>
 
       <FolderDialog open={folderOpen} onOpenChange={setFolderOpen} saving={saving} onSubmit={handleCreateFolder} />
-      <ReviewDialog item={selectedItem} open={Boolean(selectedItem)} onOpenChange={(open) => { if (!open) { setSelectedItem(null); setConfirmDecision(false); } }} confirm={confirmDecision} onConfirmChange={setConfirmDecision} onApprove={handleApprove} saving={saving} />
+      <ReviewDialog item={selectedItem} subItems={selectedItem ? groupSubItems(subItems).get(selectedItem.id) ?? [] : []} onSubItemsChanged={() => void refresh()} open={Boolean(selectedItem)} onOpenChange={(open) => { if (!open) { setSelectedItem(null); setConfirmDecision(false); } }} confirm={confirmDecision} onConfirmChange={setConfirmDecision} onApprove={handleApprove} saving={saving} />
     </div>
   );
 }
@@ -402,12 +406,14 @@ function MailLane({ folder, items, loading, onSelect }: { folder: ReturnType<typ
 }
 
 function MailCard({ item, onSelect }: { item: MailItem; onSelect: (item: MailItem) => void }) {
-  const reviewable = item.folder_key === "flagged" || item.folder_key === "review";
+  const subItems = useSubItems(item.id);
+  const reviewable = item.folder_key === "flagged" || item.folder_key === "review" || subItems.some((subItem) => subItem.status !== "approved");
   const studentLabel = useStudentLabel(item.student_id);
   return <button type="button" onClick={() => reviewable && onSelect(item)} disabled={!reviewable} className={`group w-full border border-border bg-background p-3 text-left transition-colors ${reviewable ? "cursor-pointer hover:border-primary/50 hover:bg-secondary/50" : "cursor-default"}`}>
     <div className="mb-2 flex items-center justify-between gap-2"><span className="truncate text-[10px] text-muted-foreground">{studentLabel ?? item.counselor_email}</span><span className="flex shrink-0 items-center gap-1 text-[9px] text-muted-foreground"><span className={`size-1.5 rounded-full ${item.folder_key === "flagged" ? "bg-destructive" : item.folder_key === "review" ? "bg-warning" : item.status === "approved" ? "bg-primary" : "bg-secondary-foreground"}`} />{item.status === "approved" ? "approved" : item.folder_key === "flagged" ? "attention" : item.folder_key === "review" ? "review" : "sorted"}</span></div>
     <div className="mt-1 flex items-center gap-1.5 text-[10px] text-muted-foreground"><span className="truncate">{shortDate(item.created_at)}</span></div>
     <p className="mt-2 line-clamp-2 min-h-8 text-[11px] leading-4 text-muted-foreground">{item.subject}</p>
+    <SubItemChips subItems={subItems} />
     {reviewable && <div className="mt-3 flex items-center justify-between border-t border-border pt-2 text-[10px] text-primary"><span>{item.status === "approved" ? "View audit detail" : "Review item"}</span><ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" /></div>}
   </button>;
 }
@@ -432,7 +438,7 @@ function FolderDialog({ open, onOpenChange, saving, onSubmit }: { open: boolean;
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[90vh] overflow-auto sm:max-w-lg"><DialogHeader className="text-left"><div className="mb-2 grid size-10 place-items-center rounded-lg bg-secondary text-primary"><FolderPlus className="size-5" /></div><DialogTitle className="font-display">Add a custom folder</DialogTitle><DialogDescription>Give your team a shared place for a particular kind of correspondence.</DialogDescription></DialogHeader><form className="space-y-4" onSubmit={onSubmit}><div className="space-y-2"><Label htmlFor="folder-name">Folder name</Label><Input id="folder-name" name="folder-name" placeholder="e.g. Scholarship follow-up" minLength={2} maxLength={48} required /></div><div className="space-y-2"><Label htmlFor="folder-rule">Sorting rule</Label><Textarea id="folder-rule" name="folder-rule" placeholder="Describe what belongs in this folder…" className="min-h-28" minLength={8} maxLength={300} required /><p className="text-[11px] text-muted-foreground">A clear rule helps your team sort consistently.</p></div><div className="flex justify-end gap-2 pt-2"><Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button type="submit" disabled={saving}><Plus className="size-4" />{saving ? "Saving…" : "Create folder"}</Button></div></form></DialogContent></Dialog>;
 }
 
-function ReviewDialog({ item, open, onOpenChange, confirm, onConfirmChange, onApprove, saving }: { item: MailItem | null; open: boolean; onOpenChange: (open: boolean) => void; confirm: boolean; onConfirmChange: (value: boolean) => void; onApprove: () => void; saving: boolean }) {
+function ReviewDialog({ item, subItems, onSubItemsChanged, open, onOpenChange, confirm, onConfirmChange, onApprove, saving }: { item: MailItem | null; subItems: SubItemView[]; onSubItemsChanged: () => void; open: boolean; onOpenChange: (open: boolean) => void; confirm: boolean; onConfirmChange: (value: boolean) => void; onApprove: () => void; saving: boolean }) {
   if (!item) return null;
   const approved = item.status === "approved";
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[94vh] overflow-auto p-0 sm:max-w-5xl">
@@ -442,7 +448,7 @@ function ReviewDialog({ item, open, onOpenChange, confirm, onConfirmChange, onAp
         <div className="mt-6 min-h-[290px] border border-border bg-secondary/50 p-4 sm:p-6"><div className="mx-auto max-w-[360px] border border-border bg-card p-5 shadow-sm sm:p-7"><div className="flex items-center justify-between border-b border-border pb-3"><div><div className="font-display text-[11px] font-semibold">APPLICATION RECORD</div><div className="mt-1 font-mono text-[8px] text-muted-foreground">REFERENCE · METADATA ONLY</div></div><div className="grid size-8 place-items-center rounded-md bg-secondary text-muted-foreground"><FileCheck2 className="size-4" /></div></div><div className="mt-5 space-y-4">{["APPLICANT DETAILS", "INSTITUTION", "FINANCIAL INFORMATION", "SUBMISSION RECORD"].map((line, index) => <div key={line}><div className="mb-2 text-[8px] font-semibold tracking-[0.1em] text-muted-foreground">{line}</div><div className="flex gap-2">{[0, 1].map((col) => <span key={col} className={`h-2 rounded-sm bg-muted ${col === 0 ? "w-2/5" : "w-3/5"}`} />)}</div>{index === 2 && <div className="mt-2 border-l-2 border-destructive/70 bg-destructive/10 px-2 py-1.5 font-mono text-[9px] text-destructive">FIELD REDACTED · REVIEW REQUIRED</div>}</div>)}</div><div className="mt-6 flex items-center justify-between border-t border-border pt-3 text-[8px] text-muted-foreground"><span>ANONYMIZED PREVIEW</span><span>ORIGINAL NOT STORED</span></div></div></div>
       </div>
       <div className="flex flex-col p-5 md:p-7"><div className="flex items-center justify-between"><div><div className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Compliance review</div><h3 className="mt-1 font-display text-base font-semibold">Review findings</h3></div><Button variant="ghost" size="icon" className="size-8 md:hidden" aria-label="Close" onClick={() => onOpenChange(false)}><X className="size-4" /></Button></div>
-        <div className="mt-5 space-y-3">{item.fault_detail ? <div className="border border-destructive/35 bg-destructive/5 p-3.5"><div className="flex items-center gap-2 text-xs font-semibold text-destructive"><ShieldAlert className="size-4" />Flag for staff review</div><p className="mt-2 text-xs leading-5 text-muted-foreground">{item.fault_detail}</p></div> : <div className="border border-primary/25 bg-primary/5 p-3.5"><div className="flex items-center gap-2 text-xs font-semibold text-primary"><CheckCircle2 className="size-4" />No active flags</div><p className="mt-2 text-xs leading-5 text-muted-foreground">This record has no unresolved review notes.</p></div>}
+        <div className="mt-5 space-y-3"><SubItemList subItems={subItems} onChanged={onSubItemsChanged} />{item.fault_detail ? <div className="border border-destructive/35 bg-destructive/5 p-3.5"><div className="flex items-center gap-2 text-xs font-semibold text-destructive"><ShieldAlert className="size-4" />Flag for staff review</div><p className="mt-2 text-xs leading-5 text-muted-foreground">{item.fault_detail}</p></div> : <div className="border border-primary/25 bg-primary/5 p-3.5"><div className="flex items-center gap-2 text-xs font-semibold text-primary"><CheckCircle2 className="size-4" />No active flags</div><p className="mt-2 text-xs leading-5 text-muted-foreground">This record has no unresolved review notes.</p></div>}
           <div className="border border-border p-3.5"><div className="text-[10px] uppercase tracking-[0.1em] text-muted-foreground">Correspondence</div><div className="mt-2 text-xs font-medium">{item.counselor_email}</div><div className="mt-1 text-[11px] text-muted-foreground">{shortDate(item.created_at)}</div><p className="mt-3 text-xs leading-5 text-muted-foreground">{item.subject}</p></div>
           <div className="flex items-start gap-2 border border-border bg-secondary/50 p-3 text-[10px] leading-4 text-muted-foreground"><Shield className="mt-0.5 size-3.5 shrink-0 text-primary" />Document contents are not stored. This panel shows masked review context and recorded findings only.</div>
         </div>

@@ -14,6 +14,55 @@ export type Database = {
   }
   public: {
     Tables: {
+      mail_sub_items: {
+        Row: {
+          agency_id: string
+          approved_at: string | null
+          approved_by: string | null
+          concern_level: Database["public"]["Enums"]["concern_level"]
+          concern_reason: string | null
+          created_at: string
+          evidence_checked: boolean
+          id: string
+          mailroom_item_id: string
+          position: number
+          status: string
+          summary: string
+          topic: Database["public"]["Enums"]["sub_item_topic"]
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          approved_at?: string | null
+          approved_by?: string | null
+          concern_level?: Database["public"]["Enums"]["concern_level"]
+          concern_reason?: string | null
+          created_at?: string
+          evidence_checked: boolean
+          id?: string
+          mailroom_item_id: string
+          position: number
+          status?: string
+          summary: string
+          topic: Database["public"]["Enums"]["sub_item_topic"]
+        }
+        Update: {
+          agency_id?: string
+          approved_at?: string | null
+          approved_by?: string | null
+          concern_level?: Database["public"]["Enums"]["concern_level"]
+          concern_reason?: string | null
+          created_at?: string
+          evidence_checked?: boolean
+          id?: string
+          mailroom_item_id?: string
+          position?: number
+          status?: string
+          summary?: string
+          topic?: Database["public"]["Enums"]["sub_item_topic"]
+        }
+        Relationships: []
+      }
       activity_log: {
         Row: {
           action: string
@@ -384,6 +433,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      approve_sub_item: {
+        Args: { _sub_item_id: string; _confirmation: string }
+        Returns: undefined
+      }
       merge_students: {
         Args: { _keep_id: string; _remove_id: string; _confirmation: string }
         Returns: undefined
@@ -448,6 +501,8 @@ export type Database = {
       }
     }
     Enums: {
+      concern_level: "none" | "low" | "medium" | "high"
+      sub_item_topic: "english_test" | "bank_statement" | "passport" | "offer_letter" | "visa" | "housing" | "fees" | "other"
       mail_match_status: "matched" | "unsure" | "not_student"
       identifier_relationship: "self" | "parent" | "guardian" | "sibling" | "other"
       identifier_type: "email" | "passport" | "application_number"
@@ -580,6 +635,8 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      concern_level: ["none", "low", "medium", "high"],
+      sub_item_topic: ["english_test", "bank_statement", "passport", "offer_letter", "visa", "housing", "fees", "other"],
       mail_match_status: ["matched", "unsure", "not_student"],
       identifier_relationship: ["self", "parent", "guardian", "sibling", "other"],
       identifier_type: ["email", "passport", "application_number"],
