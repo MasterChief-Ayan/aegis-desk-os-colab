@@ -42,13 +42,15 @@ no Google billing).
    - Sign In / Providers → turn **off** "Allow new users to sign up".
    - URL Configuration → Site URL `http://localhost:3000` (you change it in step B4).
 7. **Make Rimsha the founder**
-   - Authentication → Users → **Invite user** → her email. She accepts and sets a password.
+   - Authentication → Users → **Add user → Create new user** → her email, tick **Auto Confirm
+     User**. On a call, **she types her own password** in that box. The app has no "set password
+     from email" page yet, so email invites won't work.
    - SQL Editor:
      ```sql
      INSERT INTO public.user_roles (user_id, role)
      SELECT id, 'admin' FROM auth.users WHERE email = 'HER EMAIL';
      ```
-   - Invite yourself too. You'll join a test agency as its admin in step D.
+   - Create yourself the same way. You'll join a test agency as its admin in step D.
 8. **Check and test**
    ```sh
    bun run setup:check --online

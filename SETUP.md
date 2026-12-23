@@ -42,7 +42,8 @@ filename order.
 
 ## 4. Make the founder an admin (once)
 
-1. Authentication → Users → **Invite user** → the founder's email. She accepts and sets a password.
+1. Authentication → Users → **Add user → Create new user** → the founder's email, tick Auto Confirm
+   User; she types her own password. (Email invites need a set-password page the app doesn't have yet.)
 2. SQL Editor:
 
 ```sql
@@ -53,7 +54,7 @@ SELECT id, 'admin' FROM auth.users WHERE email = 'FOUNDER EMAIL HERE';
 ## 5. Add agencies and their staff
 
 1. Sign in as the founder → `/super-admin-ledger` → **Add agency**.
-2. Invite each counselor in Supabase (Authentication → Users → Invite user).
+2. Create each counselor in Supabase (Authentication → Users → Add user → Create new user).
 3. Back in the ledger → **Add a team member to an agency** → choose the agency, enter their
    email and role. They will see only that agency's mail.
 
