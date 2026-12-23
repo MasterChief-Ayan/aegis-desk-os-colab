@@ -1,8 +1,8 @@
 // Direct connection to an AI provider, replacing Lovable's AI gateway.
 //
 // Works with any provider that offers an OpenAI-compatible chat completions endpoint with
-// JSON-schema structured output (for example OpenAI, or Google Gemini / OpenRouter through
-// their OpenAI-compatible endpoints). Configure it with server-only environment variables:
+// JSON-schema structured output: OpenAI, or Google Gemini through its OpenAI-compatible
+// endpoint (AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai). Configure it with server-only environment variables:
 //   AI_API_KEY   — secret key from the provider (never put this in VITE_* variables)
 //   AI_MODEL     — the model name to use, from the provider's model list
 //   AI_BASE_URL  — optional, defaults to https://api.openai.com/v1
@@ -51,7 +51,8 @@ export function readProviderConfig(
 }
 
 function errorForStatus(status: number, body: string): AiProviderError {
-  if (status === 401 || status === 403)
+  // Gemini answers a bad key with HTTP 400 and API_KEY_INVALID.
+  if (status === 401 || status === 403 || /API_KEY_INVALID|API key not valid/i.test(body))
     return new AiProviderError("authentication_error", "The AI provider rejected the API key.");
   if (status === 402 || body.includes("insufficient_quota")) {
     return new AiProviderError(

@@ -84,4 +84,26 @@ describe("AI provider connection", () => {
       await errorCode(createStructuredGenerator(config, fakeFetch(200, { choices: [] }))(request)),
     ).toBe("bad_response");
   });
+
+  it("treats Gemini's invalid-key answer (HTTP 400) as a key problem", async () => {
+    const fetchImpl = (async () =>
+      new Response(
+        '{"error":{"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}',
+        {
+          status: 400,
+        },
+      )) as unknown as typeof fetch;
+    const generate = createStructuredGenerator(
+      {
+        apiKey: "bad",
+        model: "m",
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+        timeoutMs: 1000,
+      },
+      fetchImpl,
+    );
+    await expect(
+      generate({ instructions: "i", input: "x", schemaName: "s", jsonSchema: {} }),
+    ).rejects.toMatchObject({ code: "authentication_error" });
+  });
 });

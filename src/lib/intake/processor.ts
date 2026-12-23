@@ -68,6 +68,10 @@ export interface IntakeStore {
   getMailbox(agencyId: string): Promise<Mailbox | null>;
   saveHistoryId(agencyId: string, historyId: string): Promise<void>;
   markMailboxNeedsReconnect(agencyId: string, reason: string): Promise<void>;
+  /** Records (or, with null, clears) a problem checking the mailbox, shown on the intake card. */
+  setMailboxError(agencyId: string, error: string | null): Promise<void>;
+  /** Agencies with a connected mailbox and intake switched on. */
+  listCheckableAgencies(): Promise<string[]>;
   getIntakeState(agencyId: string): Promise<{ enabled: boolean; startedAt: Date | null }>;
   messageExists(agencyId: string, gmailMessageId: string): Promise<boolean>;
   loadDirectory(
@@ -277,4 +281,33 @@ function isReconnectError(error: unknown): boolean {
 function describeError(error: unknown): string {
   if (error instanceof Error) return `${error.name}: ${error.message}`.slice(0, 300);
   return "Unknown error";
+}
+
+export type CheckResult = { checked: number; queued: number; failed: number };
+
+/**
+ * Asks Gmail "anything new?" for every connected inbox and queues each new email.
+ * This is how mail arrives when Google Pub/Sub is not set up (no card needed), and a safety
+ * net when it is. Runs inside /api/intake/run, so nothing extra is stored per check.
+ */
+export async function checkMailboxes(deps: IntakeDeps): Promise<CheckResult> {
+  const result: CheckResult = { checked: 0, queued: 0, failed: 0 };
+  for (const agencyId of await deps.store.listCheckableAgencies()) {
+    result.checked += 1;
+    try {
+      const { outcome, note } = await processJob(
+        { id: 0, agencyId, kind: "history", payload: {}, attempts: 1 },
+        deps,
+      );
+      if (outcome === "enqueued") result.queued += Number(/^(\d+)/.exec(note)?.[1] ?? 0);
+      await deps.store.setMailboxError(agencyId, null);
+    } catch (error) {
+      result.failed += 1;
+      const message = describeError(error);
+      deps.log?.("mailbox_check_failed", { agencyId, error: message });
+      if (isReconnectError(error)) await deps.store.markMailboxNeedsReconnect(agencyId, message);
+      else await deps.store.setMailboxError(agencyId, "Could not check the inbox. Will try again.");
+    }
+  }
+  return result;
 }

@@ -1,5 +1,7 @@
 # Setting up AEGIS OS on your own Supabase
 
+> **Short version: follow [FILL-IN.md](FILL-IN.md).** This file has the background.
+
 This replaces Lovable Cloud. Do the steps in order. Nothing here needs real student data.
 
 ## 0. Before you push this branch
@@ -91,13 +93,16 @@ supabase gen types typescript --linked > src/integrations/supabase/types.ts
 
 ## 8. Email intake from Gmail (new mail arrives by itself)
 
-How it works: Gmail tells Google Pub/Sub "this inbox changed" → Pub/Sub calls
-`/api/gmail/push` → a job is queued → `/api/intake/run` (called every minute) reads each new
-email, matches the student, splits topics, and stores only the sender, subject, short
+How it works (default, no card needed): `/api/intake/run` is called every minute. It asks each
+connected Gmail inbox for new mail, queues each new email, then reads each one, matches the student, splits topics, and stores only the sender, subject, short
 summaries and concern levels. Email text is never stored. Failed emails are retried 3 times,
 then shown in the "Could not process" list with a "Try again" button.
 
 Access is **read-only** (`gmail.readonly`). AEGIS never sends, deletes or changes email.
+
+Optional: with a Google Cloud billing account you can add Pub/Sub push (Gmail notifies
+`/api/gmail/push` instantly). It is switched on only when `GMAIL_PUBSUB_TOPIC` and
+`GMAIL_PUSH_SERVICE_ACCOUNT` are both set. Steps 8.1.4–8.1.6 below are only for that.
 
 ### 8.1 Google Cloud (founder, once)
 

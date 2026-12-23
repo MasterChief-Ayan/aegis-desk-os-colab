@@ -6,7 +6,12 @@ import { splitEmail } from "@/lib/email-splitter";
 import { GmailApi } from "@/lib/gmail/gmail-api.server";
 import type { GmailPushNotice } from "@/lib/gmail/push";
 import { readIntakeConfig, type IntakeConfig } from "@/lib/intake/config.server";
-import { runIntakeBatch, type IntakeDeps, type MailSource } from "@/lib/intake/processor";
+import {
+  checkMailboxes,
+  runIntakeBatch,
+  type IntakeDeps,
+  type MailSource,
+} from "@/lib/intake/processor";
 import { createSupabaseIntakeStore } from "@/lib/intake/supabase-store.server";
 import { classifyMail } from "@/lib/mail-classifier";
 import { decryptSecret, encryptSecret } from "@/lib/security/token-crypto";
@@ -73,7 +78,8 @@ export async function saveConnectedMailbox(
   const gmail = gmailApi(config);
   const tokens = await gmail.exchangeCode(code);
   const profile = await gmail.profile(tokens.accessToken);
-  const watch = await gmail.watch(tokens.accessToken, config.pubsubTopic);
+  // With Pub/Sub, ask Gmail to send notices; without it, intake checks the inbox each run.
+  const watch = config.push ? await gmail.watch(tokens.accessToken, config.push.topic) : null;
   const ciphertext = await encryptSecret(tokens.refreshToken, config.tokenEncryptionKey);
   const { error } = await supabaseAdmin.from("agency_mailboxes").upsert(
     {
@@ -81,8 +87,8 @@ export async function saveConnectedMailbox(
       email_address: profile.emailAddress.toLowerCase(),
       refresh_token_ciphertext: ciphertext,
       // Start from "now": older mail in the inbox is never pulled in.
-      last_history_id: watch.historyId,
-      watch_expires_at: watch.expiresAt.toISOString(),
+      last_history_id: watch?.historyId ?? profile.historyId,
+      watch_expires_at: watch?.expiresAt.toISOString() ?? null,
       status: "connected",
       last_error: null,
       connected_by: userId,
@@ -112,6 +118,8 @@ export async function saveConnectedMailbox(
 export async function renewExpiringWatches(
   config: IntakeConfig,
 ): Promise<{ renewed: number; failed: number }> {
+  if (!config.push) return { renewed: 0, failed: 0 };
+  const topic = config.push.topic;
   const soon = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
   const { data: mailboxes } = await supabaseAdmin
     .from("agency_mailboxes")
@@ -127,7 +135,7 @@ export async function renewExpiringWatches(
       const token = await gmail.accessToken(
         await decryptSecret(mailbox.refresh_token_ciphertext, config.tokenEncryptionKey),
       );
-      const watch = await gmail.watch(token, config.pubsubTopic);
+      const watch = await gmail.watch(token, topic);
       await supabaseAdmin
         .from("agency_mailboxes")
         .update({
@@ -159,5 +167,7 @@ export async function renewExpiringWatches(
 
 export async function runIntake(config: IntakeConfig) {
   const deps = intakeDeps(config);
-  return runIntakeBatch(deps, { limit: 20, timeBudgetMs: 25_000 });
+  const checks = await checkMailboxes(deps);
+  const batch = await runIntakeBatch(deps, { limit: 20, timeBudgetMs: 25_000 });
+  return { ...batch, inboxesChecked: checks.checked, inboxCheckFailures: checks.failed };
 }

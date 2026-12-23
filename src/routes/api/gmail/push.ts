@@ -16,6 +16,8 @@ export const Route = createFileRoute("/api/gmail/push")({
         } catch {
           return new Response("Intake is not set up", { status: 503 });
         }
+        // Push is optional (it needs Google Cloud billing). Without it, intake checks inboxes itself.
+        if (!config.push) return new Response("Push is not set up", { status: 404 });
         try {
           await verifyPushRequest(request.headers.get("authorization"), config.push);
           const notice = decodePushBody(await request.json().catch(() => null));

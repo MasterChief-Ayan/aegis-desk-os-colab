@@ -126,6 +126,11 @@ export function IntakeCard() {
           reconnects.
         </p>
       )}
+      {state === "connected" && mailbox?.last_error && (
+        <p role="status" className="mt-3 text-[11px] text-muted-foreground">
+          {mailbox.last_error}
+        </p>
+      )}
       {failures.length > 0 && (
         <div className="mt-3 border-t border-border pt-3">
           <div className="mb-2 text-[11px] font-medium">Could not process</div>

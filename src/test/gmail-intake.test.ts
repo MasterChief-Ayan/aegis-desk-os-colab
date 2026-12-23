@@ -234,6 +234,15 @@ describe("Gmail API client", () => {
 });
 
 describe("intake settings", () => {
+  const base = {
+    GOOGLE_CLIENT_ID: "id",
+    GOOGLE_CLIENT_SECRET: "secret",
+    APP_URL: "https://app.example/",
+    TOKEN_ENCRYPTION_KEY: "k",
+    OAUTH_STATE_SECRET: "s",
+    INTAKE_CRON_SECRET: "c",
+  };
+
   it("lists exactly what is missing", () => {
     try {
       readIntakeConfig({ GOOGLE_CLIENT_ID: "x" });
@@ -242,21 +251,25 @@ describe("intake settings", () => {
       expect(error).toBeInstanceOf(IntakeNotConfigured);
       expect((error as IntakeNotConfigured).missing).not.toContain("GOOGLE_CLIENT_ID");
       expect((error as IntakeNotConfigured).missing).toContain("TOKEN_ENCRYPTION_KEY");
+      expect((error as IntakeNotConfigured).missing).not.toContain("GMAIL_PUBSUB_TOPIC");
     }
   });
 
-  it("derives the callback and push URLs from APP_URL", () => {
+  it("works without Pub/Sub (no card needed): intake checks inboxes itself", () => {
+    const config = readIntakeConfig(base);
+    expect(config.push).toBeNull();
+    expect(config.google.redirectUri).toBe("https://app.example/api/gmail/oauth/callback");
+  });
+
+  it("turns push on only when both Pub/Sub settings are filled in", () => {
     const config = readIntakeConfig({
-      GOOGLE_CLIENT_ID: "id",
-      GOOGLE_CLIENT_SECRET: "secret",
-      APP_URL: "https://app.example/",
+      ...base,
       GMAIL_PUBSUB_TOPIC: "projects/p/topics/gmail",
       GMAIL_PUSH_SERVICE_ACCOUNT: "push@p.iam.gserviceaccount.com",
-      TOKEN_ENCRYPTION_KEY: "k",
-      OAUTH_STATE_SECRET: "s",
-      INTAKE_CRON_SECRET: "c",
     });
-    expect(config.google.redirectUri).toBe("https://app.example/api/gmail/oauth/callback");
-    expect(config.push.audience).toBe("https://app.example/api/gmail/push");
+    expect(config.push?.audience).toBe("https://app.example/api/gmail/push");
+    expect(() =>
+      readIntakeConfig({ ...base, GMAIL_PUBSUB_TOPIC: "projects/p/topics/gmail" }),
+    ).toThrow(/GMAIL_PUSH_SERVICE_ACCOUNT/);
   });
 });

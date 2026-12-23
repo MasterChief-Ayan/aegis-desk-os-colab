@@ -13,7 +13,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "eval": "bun evals/run.ts",
-    "test:db": "./scripts/test-db.sh"
+    "test:db": "./scripts/test-db.sh",
+    "setup:secrets": "bun scripts/setup.ts secrets",
+    "setup:check": "bun scripts/setup.ts check",
+    "deploy": "bun run build && npx wrangler deploy --cwd .output",
+    "preview:workers": "bun run build && npx wrangler dev --cwd .output"
   },
   "overrides": {
     "rolldown": "1.2.1"

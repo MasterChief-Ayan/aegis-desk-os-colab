@@ -4,6 +4,7 @@ import type { SplitResult } from "@/lib/email-splitter";
 import { GmailApiError } from "@/lib/gmail/gmail-api.server";
 import type { GmailMessage } from "@/lib/gmail/message";
 import {
+  checkMailboxes,
   processJob,
   runIntakeBatch,
   type IntakeDeps,
@@ -69,6 +70,8 @@ function setup(
     }),
     saveHistoryId: async (_agency, id) => void (historyId = id),
     markMailboxNeedsReconnect: async () => void events.push("needs_reconnect"),
+    setMailboxError: async (_agency, error) => void events.push(`mailbox_error:${error}`),
+    listCheckableAgencies: async () => [AGENCY],
     getIntakeState: async () => ({
       enabled: options.enabled ?? true,
       startedAt: options.enabled === false ? null : STARTED,
@@ -306,5 +309,34 @@ describe("intake: runs, retries and failures", () => {
     const failure = t.events.find((e) => e.startsWith("fail:"))!;
     expect(failure).toContain("HTTP 503");
     expect(failure).not.toContain("PRIVATE TEXT");
+  });
+});
+
+describe("intake: checking inboxes without Pub/Sub", () => {
+  it("asks each connected inbox for new mail and queues it", async () => {
+    const t = setup();
+    const result = await checkMailboxes(t.deps);
+    expect(result).toEqual({ checked: 1, queued: 2, failed: 0 });
+    expect(t.queued).toEqual(["m1", "m2"]);
+    expect(t.events).toContain("mailbox_error:null");
+  });
+
+  it("shows a friendly problem on the card when a check fails, without stopping others", async () => {
+    const t = setup();
+    t.deps.source.newMessageIds = async () => {
+      throw new GmailApiError(503, "Google returned HTTP 503.");
+    };
+    const result = await checkMailboxes(t.deps);
+    expect(result.failed).toBe(1);
+    expect(t.events).toContain("mailbox_error:Could not check the inbox. Will try again.");
+  });
+
+  it("asks for reconnection when Gmail access was removed", async () => {
+    const t = setup();
+    t.deps.source.accessToken = async () => {
+      throw new GmailApiError(401, "Google returned HTTP 401.");
+    };
+    await checkMailboxes(t.deps);
+    expect(t.events).toContain("needs_reconnect");
   });
 });

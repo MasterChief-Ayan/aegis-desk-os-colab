@@ -92,6 +92,32 @@ export function createSupabaseIntakeStore(db: Admin): IntakeStore {
         "marking the mailbox for reconnection",
       );
     },
+    async setMailboxError(agencyId, error) {
+      let query = db
+        .from("agency_mailboxes")
+        .update({ last_error: error, updated_at: new Date().toISOString() })
+        .eq("agency_id", agencyId);
+      // Clearing touches the row only when there is something to clear (avoids a write per check).
+      if (error === null) query = query.not("last_error", "is", null);
+      check(await query, "saving the mailbox status");
+    },
+    async listCheckableAgencies() {
+      const mailboxes = check(
+        await db.from("agency_mailboxes").select("agency_id").eq("status", "connected"),
+        "listing mailboxes",
+      );
+      const ids = (mailboxes ?? []).map((row) => row.agency_id);
+      if (!ids.length) return [];
+      const enabled = check(
+        await db
+          .from("ledger_transactions")
+          .select("agency_id")
+          .in("agency_id", ids)
+          .eq("intake_enabled", true),
+        "reading the intake switches",
+      );
+      return (enabled ?? []).map((row) => row.agency_id).filter((id): id is string => !!id);
+    },
     async getIntakeState(agencyId) {
       const row = check(
         await db

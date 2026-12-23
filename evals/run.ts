@@ -90,8 +90,23 @@ async function generatorFor(
       return entry.output;
     };
   }
-  const { createStructuredGenerator } = await import("@/lib/ai-provider.server");
-  const live = createStructuredGenerator();
+  const { AiProviderError, createStructuredGenerator } = await import("@/lib/ai-provider.server");
+  const generate = createStructuredGenerator();
+  // Free AI tiers allow only a few requests a minute: wait and try again when rate limited.
+  const live: typeof generate = async (request) => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await generate(request);
+      } catch (error) {
+        if (!(error instanceof AiProviderError) || error.code !== "rate_limited" || attempt >= 8) {
+          throw error;
+        }
+        const waitS = Math.min(60, 10 * attempt);
+        console.warn(`  rate limited by the AI provider; waiting ${waitS}s (try ${attempt}/8)`);
+        await new Promise((resolve) => setTimeout(resolve, waitS * 1000));
+      }
+    }
+  };
   return async (request) => {
     const output = await live(request);
     if (record) {
